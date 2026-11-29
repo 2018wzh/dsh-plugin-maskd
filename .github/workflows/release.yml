@@ -22,7 +22,7 @@ permissions:
 env:
   # The addon is maskd's engine compiled as a native module: this is the only
   # place that pins which maskd build a plugin release ships.
-  MASKD_REF: ${{ inputs.maskd_ref || 'v0.5.2' }}
+  MASKD_REF: ${{ inputs.maskd_ref || 'v0.5.3' }}
 
 jobs:
   addon:
