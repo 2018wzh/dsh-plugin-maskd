@@ -40,7 +40,17 @@ Then add the bundle to `cordis.patch.yml`:
 ./scripts/build-addon.sh          # needs a maskd checkout: MASK_CHECKOUT=/path/to/maskd
 ```
 
-or drop the release asset of the same name in. Without it the plugin still starts, reports `installed: false`, and changes nothing.
+or drop the matching release asset in — every release ships all five targets:
+
+| asset | platform |
+|---|---|
+| `maskd_napi.win32-x64.node` | Windows x64 |
+| `maskd_napi.linux-x64.node` | Linux x64 |
+| `maskd_napi.linux-arm64.node` | Linux arm64 |
+| `maskd_napi.darwin-arm64.node` | macOS arm64 |
+| `maskd_napi.darwin-x64.node` | macOS Intel |
+
+Without it the plugin still starts, reports `installed: false`, and changes nothing.
 
 Neural detection (names, addresses, dates) additionally needs the isolated worker and a 1.6 GB model — the settings page downloads and verifies the model, and `scripts/build-addon.ps1 -WithOpfWorker` builds the worker on Windows. Without it the engine stays rules-only and says why.
 

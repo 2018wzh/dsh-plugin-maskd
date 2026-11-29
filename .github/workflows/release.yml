@@ -1,0 +1,169 @@
+name: Release
+
+# Cuts a plugin release on every `v*` tag: builds the maskd native addon for all
+# five supported targets, packs the plugin, and publishes both as assets.
+#
+#   git tag -a v0.3.0 -m "…" && git push origin v0.3.0
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      maskd_ref:
+        description: maskd tag or commit to build the addon from
+        required: false
+        default: v0.5.0
+
+permissions:
+  contents: read
+
+env:
+  # The addon is maskd's engine compiled as a native module: this is the only
+  # place that pins which maskd build a plugin release ships.
+  MASKD_REF: ${{ inputs.maskd_ref || 'v0.5.0' }}
+
+jobs:
+  addon:
+    name: Addon ${{ matrix.node_platform }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - node_platform: win32-x64
+            os: windows-latest
+            target: ""
+            built: maskd_napi.dll
+          - node_platform: linux-x64
+            os: ubuntu-latest
+            target: ""
+            built: libmaskd_napi.so
+          - node_platform: linux-arm64
+            os: ubuntu-24.04-arm
+            target: ""
+            built: libmaskd_napi.so
+          - node_platform: darwin-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+            built: libmaskd_napi.dylib
+          - node_platform: darwin-x64
+            os: macos-latest
+            target: x86_64-apple-darwin
+            built: libmaskd_napi.dylib
+    steps:
+      - name: Check out maskd at the pinned ref
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: 2018wzh/maskd
+          ref: ${{ env.MASKD_REF }}
+          path: maskd
+          persist-credentials: false
+
+      # maskd's MSRV tracks ahead of stable, so the addon builds on nightly.
+      - name: Configure Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install nightly --profile minimal --no-self-update
+          rustup default nightly
+          if [[ -n "${{ matrix.target }}" ]]; then
+            rustup target add ${{ matrix.target }}
+          fi
+
+      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+        with:
+          workspaces: maskd/crates/maskd-napi
+
+      - name: Build the addon
+        shell: bash
+        working-directory: maskd/crates/maskd-napi
+        run: |
+          set -euo pipefail
+          if [[ -n "${{ matrix.target }}" ]]; then
+            cargo build --release --locked --target ${{ matrix.target }}
+          else
+            cargo build --release --locked
+          fi
+
+      - name: Name it the way the plugin loader expects
+        shell: bash
+        run: |
+          set -euo pipefail
+          src="maskd/crates/maskd-napi/target"
+          if [[ -n "${{ matrix.target }}" ]]; then
+            src="$src/${{ matrix.target }}"
+          fi
+          src="$src/release/${{ matrix.built }}"
+          out="maskd_napi.${{ matrix.node_platform }}.node"
+          cp "$src" "$out"
+          ls -l "$out"
+
+      - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: addon-${{ matrix.node_platform }}
+          path: maskd_napi.${{ matrix.node_platform }}.node
+          retention-days: 7
+
+  publish:
+    name: Publish the plugin and its addons
+    needs: [addon]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: 22
+
+      - name: Collect the addons
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          pattern: addon-*
+          path: dist
+          merge-multiple: true
+
+      - name: Pack the plugin
+        run: |
+          set -euo pipefail
+          npm pack --pack-destination dist
+          ls -l dist
+
+      - name: Check the tag matches the package version
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          tag="${GITHUB_REF_NAME#v}"
+          if [[ "$version" != "$tag" ]]; then
+            echo "error: package.json is $version but the tag is $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+
+      - name: Checksums
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@c95fe1489396fe8a9eb87c0abf8aa5b2ef267fda # v2.2.1
+        with:
+          files: |
+            dist/*
+          body: |
+            Plugin package and the maskd native addon for every supported target.
+
+            Install: drop the matching `maskd_napi.<platform>-<arch>.node` into `native/`, then restart DeepSeek Harness.
+
+            | asset | platform |
+            |---|---|
+            | `maskd_napi.win32-x64.node` | Windows x64 |
+            | `maskd_napi.linux-x64.node` | Linux x64 |
+            | `maskd_napi.linux-arm64.node` | Linux arm64 |
+            | `maskd_napi.darwin-arm64.node` | macOS arm64 |
+            | `maskd_napi.darwin-x64.node` | macOS Intel |
+
+            Addon built from maskd `${{ env.MASKD_REF }}`. Neural detection additionally needs maskd's `opf-worker` and a 1.6 GB model; without them the engine stays rules-only.
