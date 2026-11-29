@@ -1,0 +1,8 @@
+# maskd bundle patch: inserts the Host half and its settings-tab client half.
+# `enabled` starts false so installing the plugin changes nothing until the
+# user turns interception on in Settings -> Plugins -> Maskd.
+- insert:
+    - id: maskd
+      name: "@local/dsh-plugin-maskd"
+      config:
+        enabled: false

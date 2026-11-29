@@ -1,0 +1,60 @@
+{
+  "name": "@local/dsh-plugin-maskd",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Mask PII and credentials in DeepSeek Harness model traffic with maskd's in-process engine, and show what was protected",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "model.js",
+    "cordis.patch.yml",
+    "native",
+    "locale",
+    "docs",
+    "scripts",
+    "icon.svg",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "maskd",
+    "privacy",
+    "pii"
+  ],
+  "license": "Apache-2.0",
+  "author": "2018wzh",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/2018wzh/dsh-plugin-maskd.git"
+  },
+  "homepage": "https://github.com/2018wzh/dsh-plugin-maskd#readme",
+  "bugs": {
+    "url": "https://github.com/2018wzh/dsh-plugin-maskd/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

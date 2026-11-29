@@ -1,0 +1,51 @@
+{
+  "meta": {
+    "title": "Maskd 隐私守护",
+    "description": "用 maskd 的进程内引擎对模型请求里的手机号、证件号、API Key、文件路径做可逆脱敏，回复时还原，并展示保护了多少内容。",
+    "detail": "docs/DETAIL.md"
+  },
+  "tab": "Maskd",
+  "title": "Maskd 隐私守护",
+  "subtitle": "敏感值以占位符离开本机，返回时再还原。",
+  "status": {
+    "on": "保护中",
+    "off": "保护已关闭",
+    "engineDown": "引擎不可用",
+    "circuit": "拦截已暂停",
+    "disabledPlugin": "未启用"
+  },
+  "toggle": {
+    "label": "脱敏模型流量",
+    "hint": "仅对下列 provider 生效。切换会重新加载本插件。"
+  },
+  "providers": {
+    "label": "受保护的 provider",
+    "empty": "尚未选择 provider，请在插件配置里添加。"
+  },
+  "metrics": {
+    "requests": "受保护请求",
+    "spans": "已脱敏实体",
+    "topCategory": "最高频类别",
+    "p50": "p50 脱敏耗时",
+    "p95": "p95 脱敏耗时",
+    "restoreErrors": "还原错误"
+  },
+  "detail": {
+    "engine": "引擎",
+    "addon": "原生模块",
+    "dataDir": "Vault 目录",
+    "intercepted": "已拦截",
+    "skipped": "已放行",
+    "defects": "异常",
+    "none": "—"
+  },
+  "actions": {
+    "refresh": "刷新",
+    "updated": "更新于 {time}",
+    "configHint": "检测规则、实体处置方式、白名单与自定义词典在该插件的配置表单里。"
+  },
+  "errors": {
+    "stats": "Host 统计不可用。",
+    "toggle": "切换失败：{message}"
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "meta": {
+    "title": "Maskd privacy guard",
+    "description": "Masks phone numbers, IDs, API keys, and file paths in model requests with maskd's in-process engine, restores them in the reply, and shows what was protected.",
+    "detail": "docs/DETAIL.md"
+  },
+  "tab": "Maskd",
+  "title": "Maskd privacy guard",
+  "subtitle": "Sensitive values leave this machine as placeholders and return restored.",
+  "status": {
+    "on": "Protecting",
+    "off": "Protection off",
+    "engineDown": "Engine unavailable",
+    "circuit": "Interception paused",
+    "disabledPlugin": "Disabled"
+  },
+  "toggle": {
+    "label": "Mask model traffic",
+    "hint": "Applies to the providers listed below. Changes reload this plugin."
+  },
+  "providers": {
+    "label": "Protected providers",
+    "empty": "No provider selected; add one in the plugin configuration."
+  },
+  "metrics": {
+    "requests": "Protected requests",
+    "spans": "Masked values",
+    "topCategory": "Top category",
+    "p50": "p50 mask time",
+    "p95": "p95 mask time",
+    "restoreErrors": "Restore errors"
+  },
+  "detail": {
+    "engine": "Engine",
+    "addon": "Addon",
+    "dataDir": "Vault directory",
+    "intercepted": "Intercepted",
+    "skipped": "Passed through",
+    "defects": "Defects",
+    "none": "—"
+  },
+  "actions": {
+    "refresh": "Refresh",
+    "updated": "Updated {time}",
+    "configHint": "Detection rules, entity actions, allowlist, and dictionary terms live in this plugin's configuration."
+  },
+  "errors": {
+    "stats": "Host statistics unavailable.",
+    "toggle": "Could not update the switch: {message}"
+  }
+}
