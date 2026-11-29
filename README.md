@@ -16,15 +16,31 @@ Any defect fails open (the request goes out unchanged, a counter increments), an
 
 ## Install
 
-```bash
-# 1. the plugin (needs Node 22+ and DeepSeek Harness)
-dsh plugin add <this repo or a checkout>
+Two pieces: this plugin, and the native addon it loads.
 
-# 2. the native addon: build it, or drop the release asset into native/
-./scripts/build-addon.sh          # MASK_CHECKOUT=/path/to/maskd
+**Plugin.** Install the checkout as a DeepSeek Harness bundle — through the plugin manager in Settings, or by adding it to a profile's `package.json` dependencies:
+
+```json
+"@local/dsh-plugin-maskd": "link:D:/path/to/dsh-maskd"
 ```
 
-`native/maskd_napi.<platform>-<arch>.node` is the only binary the plugin loads; without it the plugin still starts, reports `installed: false`, and changes nothing.
+Then add the bundle to `cordis.patch.yml`:
+
+```yaml
+- id: maskd
+  name: "@local/dsh-plugin-maskd"
+  config:
+    enabled: true
+    providers: [ecnu]
+```
+
+**Addon.** `native/maskd_napi.<platform>-<arch>.node` is a build artifact and is not in the repo:
+
+```bash
+./scripts/build-addon.sh          # needs a maskd checkout: MASK_CHECKOUT=/path/to/maskd
+```
+
+or drop the release asset of the same name in. Without it the plugin still starts, reports `installed: false`, and changes nothing.
 
 Neural detection (names, addresses, dates) additionally needs the isolated worker and a 1.6 GB model — the settings page downloads and verifies the model, and `scripts/build-addon.ps1 -WithOpfWorker` builds the worker on Windows. Without it the engine stays rules-only and says why.
 
