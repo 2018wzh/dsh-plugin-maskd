@@ -78,6 +78,11 @@ window.__ModuleLoader__.load({
         'opf.forwardTokens': 'Forwarded tokens',
         'opf.cacheHits': 'Window cache hits',
         'opf.respawns': 'Worker restarts',
+        'dock.label': 'Maskd status',
+        'dock.masking': 'Masking…',
+        'dock.masked': 'Masked {count} value(s)',
+        'dock.clean': 'Nothing to mask',
+        'dock.neural': 'neural',
         'mode.simple': 'Simple',
         'mode.advanced': 'Advanced',
         'simple.title': 'What should be protected',
@@ -236,6 +241,11 @@ window.__ModuleLoader__.load({
         'opf.forwardTokens': '实际推理 token',
         'opf.cacheHits': '窗口缓存命中',
         'opf.respawns': 'worker 重启次数',
+        'dock.label': 'Maskd 状态',
+        'dock.masking': '脱敏中…',
+        'dock.masked': '已脱敏 {count} 处',
+        'dock.clean': '无需脱敏',
+        'dock.neural': '神经检测',
         'mode.simple': '简单',
         'mode.advanced': '高级',
         'simple.title': '要保护什么',
@@ -532,6 +542,14 @@ window.__ModuleLoader__.load({
       error: { fontSize: '12px', color: colors.bad },
       ok: { fontSize: '12px', color: colors.good ?? colors.brand },
       actionRow: { display: 'grid', gridTemplateColumns: 'minmax(96px, 140px) 1fr', gap: '10px', alignItems: 'center' },
+      dockRow: { display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: colors.muted, padding: '2px 4px' },
+      dockDot: (busy) => ({
+        width: '6px',
+        height: '6px',
+        borderRadius: '50%',
+        background: busy ? colors.brand : colors.ok,
+        opacity: busy ? 1 : 0.6,
+      }),
       modeTabs: { display: 'inline-flex', borderRadius: '999px', padding: '2px', gap: '2px', border: '1px solid ' + colors.border, background: colors.surfaceAlt },
       modeTab: (active) => ({
         border: 'none',
@@ -610,6 +628,50 @@ window.__ModuleLoader__.load({
       return h('div', { style: styles.card },
         h('span', { style: styles.cardLabel }, props.label),
         h('span', { style: styles.cardValue }, props.value))
+    }
+
+    /**
+     * Ambient status in the composer dock, beside the harness's own activity row.
+     *
+     * Masking happens inside the request, before anything streams back, and the
+     * neural detector can hold a request for a minute. The dock is where the
+     * harness already says "thinking", so that is where this belongs.
+     */
+    function MaskdStatus(props) {
+      const t = props.t
+      const [activity, setActivity] = useState(null)
+      useEffect(() => {
+        let disposed = false
+        const read = async () => {
+          if (document.visibilityState === 'hidden') return
+          try {
+            const response = await fetch(STATS_PATH, { headers: { accept: 'application/json' } })
+            if (!response.ok) return
+            const payload = await response.json()
+            if (!disposed) setActivity(payload.activity ?? null)
+          } catch {
+            // The dock stays quiet when the host is unreachable.
+          }
+        }
+        void read()
+        const timer = setInterval(read, 1000)
+        return () => {
+          disposed = true
+          clearInterval(timer)
+        }
+      }, [])
+
+      if (activity === null) return null
+      if (activity.masking === true) {
+        return h('div', { style: styles.dockRow }, h('span', { style: styles.dockDot(true) }), t('dock.masking'))
+      }
+      const last = activity.last
+      if (last === null || last === undefined || Date.now() - last.at > 5000) return null
+      return h('div', { style: styles.dockRow },
+        h('span', { style: styles.dockDot(false) }),
+        last.spans > 0
+          ? t('dock.masked', { count: String(last.spans) }) + (last.opf === true ? ' · ' + t('dock.neural') : '')
+          : t('dock.clean'))
     }
 
     function MaskdTab(props) {
@@ -1353,6 +1415,14 @@ window.__ModuleLoader__.load({
         label: () => t('tab'),
         inject: () => ({ t }),
       }, MaskdTab))
+      ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+        name: 'conversation.composer.dock',
+        id: 'maskd',
+        order: 2,
+        label: () => t('dock.label'),
+        locale: NS,
+        inject: () => ({ t }),
+      }, MaskdStatus))
     }
 
     return { inject, apply }

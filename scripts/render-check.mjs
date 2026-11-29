@@ -43,7 +43,7 @@ function loadPlugin(react, stateSeed) {
       return [value, () => {}]
     },
   }
-  let registered
+  const registered = []
   const sandbox = {
     __ModuleLoader__: {
       load(definition) {
@@ -52,7 +52,13 @@ function loadPlugin(react, stateSeed) {
           effect: () => {},
           get: () => undefined,
           locale: { register: () => {}, bind: () => (key, params) => (params === undefined ? key : `${key}${JSON.stringify(params)}`) },
-          slots: { inject: (_name, registration) => registration(), register: (_options, Component) => { registered = Component; return () => {} } },
+          slots: {
+            inject: (_name, registration) => registration(),
+            register: (options, Component) => {
+              registered.push({ slot: options.name, Component })
+              return () => {}
+            },
+          },
         })
       },
     },
@@ -61,7 +67,7 @@ function loadPlugin(react, stateSeed) {
   }
   const fn = new Function('window', 'document', 'fetch', 'setInterval', 'clearInterval', 'setTimeout', source)
   fn(sandbox, sandbox.document, sandbox.fetch, () => 1, () => {}, () => 0)
-  return { Component: registered, calls }
+  return { components: new Map(registered.map((entry) => [entry.slot, entry.Component])), calls }
 }
 
 /** Every string a tree contains, for coarse assertions. */
@@ -115,8 +121,9 @@ const renderPage = (overrides = {}) => {
   const { react } = makeReact()
   const seed = [5000, snapshot, null, false, false, false, false, snapshot.settings, false, null, false]
   for (const [index, value] of Object.entries(overrides)) seed[Number(index)] = value
-  const { Component } = loadPlugin(react, seed)
-  assert.equal(typeof Component, 'function', 'the plugin registered a component')
+  const { components } = loadPlugin(react, seed)
+  const Component = components.get('settings.section')
+  assert.equal(typeof Component, 'function', 'the plugin registered the settings section')
   const tree = Component({ t: (key) => key })
   return flatten(tree).join('\n')
 }
@@ -165,6 +172,35 @@ check('a saved notice is rendered, with ignored fields in advanced mode', () => 
 check('a save error is rendered instead of a page failure', () => {
   const text = renderPage({ 9: { ok: false, message: 'HTTP 400' } })
   assert.match(text, /HTTP 400/)
+})
+
+
+check('the dock renders a masking row while a request is being masked', () => {
+  const { react } = makeReact()
+  const { components } = loadPlugin(react, [{ masking: true, last: null }])
+  const Dock = components.get('conversation.composer.dock')
+  assert.equal(typeof Dock, 'function', 'the plugin registered a dock entry')
+  const text = flatten(Dock({ t: (key, params) => (params === undefined ? key : key + JSON.stringify(params)) })).join('\n')
+  assert.match(text, /dock\.masking/)
+})
+
+check('the dock shows the last result briefly and then goes quiet', () => {
+  const { react } = makeReact()
+  const { components } = loadPlugin(react, [{ masking: false, last: { at: Date.now(), spans: 3, opf: true } }])
+  const Dock = components.get('conversation.composer.dock')
+  const text = flatten(Dock({ t: (key, params) => (params === undefined ? key : key + JSON.stringify(params)) })).join('\n')
+  assert.match(text, /dock\.masked/)
+  assert.match(text, /dock\.neural/)
+})
+
+check('the dock stays empty without activity or when stale', () => {
+  for (const seed of [[null], [{ masking: false, last: null }], [{ masking: false, last: { at: Date.now() - 60000, spans: 4 } }]]) {
+    const { react } = makeReact()
+    const { components } = loadPlugin(react, seed)
+    const Dock = components.get('conversation.composer.dock')
+    const tree = Dock({ t: (key) => key })
+    assert.equal(tree, null)
+  }
 })
 
 if (failures > 0) {
