@@ -22,7 +22,7 @@ permissions:
 env:
   # The addon is maskd's engine compiled as a native module: this is the only
   # place that pins which maskd build a plugin release ships.
-  MASKD_REF: ${{ inputs.maskd_ref || 'v0.5.0' }}
+  MASKD_REF: ${{ inputs.maskd_ref || 'v0.5.1' }}
 
 jobs:
   addon:
@@ -105,9 +105,83 @@ jobs:
           path: maskd_napi.${{ matrix.node_platform }}.node
           retention-days: 7
 
+  worker:
+    name: Worker ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: win32-x64
+            os: windows-latest
+          - name: linux-x64
+            os: ubuntu-latest
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+          - name: darwin-arm64
+            os: macos-latest
+            arch: arm64
+          - name: darwin-x64
+            os: macos-latest
+            arch: x86_64
+    steps:
+      - name: Check out maskd at the pinned ref
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: 2018wzh/maskd
+          ref: ${{ env.MASKD_REF }}
+          path: maskd
+          persist-credentials: false
+
+      - name: Install build dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ git
+
+      - name: Install build dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Install build dependencies (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install ninja -y --no-progress
+          $env:PATH = "C:\ProgramData\chocolatey\bin;$env:PATH"
+
+      # The worker links privacy-filter.cpp at a pinned commit and the GGML
+      # runtime beside it; both scripts install a ready-to-run directory.
+      - name: Build the worker
+        if: runner.os != 'Windows'
+        shell: bash
+        working-directory: maskd
+        env:
+          OPF_ARCH: ${{ matrix.arch }}
+        run: ./scripts/build-opf-worker.sh "$GITHUB_WORKSPACE/out"
+
+      - name: Build the worker (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: maskd
+        run: |
+          $env:PATH = "C:\ProgramData\chocolatey\bin;$env:PATH"
+          ./scripts/build-opf-worker.ps1 -OutDir "$env:GITHUB_WORKSPACE\out"
+
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -l out
+          tar -czf "maskd_opf-worker.${{ matrix.name }}.tar.gz" -C out .
+
+      - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: worker-${{ matrix.name }}
+          path: maskd_opf-worker.${{ matrix.name }}.tar.gz
+          retention-days: 7
+
   publish:
     name: Publish the plugin and its addons
-    needs: [addon]
+    needs: [addon, worker]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -122,6 +196,13 @@ jobs:
         uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
         with:
           pattern: addon-*
+          path: dist
+          merge-multiple: true
+
+      - name: Collect the workers
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          pattern: worker-*
           path: dist
           merge-multiple: true
 
@@ -165,5 +246,10 @@ jobs:
             | `maskd_napi.linux-arm64.node` | Linux arm64 |
             | `maskd_napi.darwin-arm64.node` | macOS arm64 |
             | `maskd_napi.darwin-x64.node` | macOS Intel |
+
+            Neural detection also needs the worker and the 1.6 GB model: extract the matching
+            `maskd_opf-worker.<platform>.tar.gz` into the harness data dir (`%DSH_HOME%/maskd/bin`
+            on Windows), then enable the switch in Settings → Maskd. Without it the engine stays
+            rules-only.
 
             Addon built from maskd `${{ env.MASKD_REF }}`. Neural detection additionally needs maskd's `opf-worker` and a 1.6 GB model; without them the engine stays rules-only.

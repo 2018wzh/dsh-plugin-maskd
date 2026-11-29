@@ -325,8 +325,6 @@ export function apply(ctx, config) {
     addon: undefined,
     /** True when the loaded addon understands the neural-detector surface. */
     addonSupportsOpf: false,
-    /** Live masking activity, surfaced in the conversation's ambient dock. */
-    activity: { masking: 0, lastSpans: 0, lastCategories: {}, lastPath: 'rules', last: null },
     /** Last status reported by the addon (JSON-decoded). */
     opfStatus: undefined,
     /** True while the detector is being loaded on a background thread. */
@@ -678,27 +676,7 @@ export function apply(ctx, config) {
     }
 
     const streamHint = pathname.includes(':streamGenerateContent')
-    // Surfaced in the composer dock while it runs: the neural detector can hold a
-    // request for a minute, and the user should see why nothing is streaming yet.
-    const maskingStarted = Date.now()
-    state.activity.masking += 1
-    let masked
-    try {
-      masked = await state.engine.maskBody(protocol, Buffer.from(bodyText, 'utf8'), entry.sessionId, streamHint)
-    } finally {
-      state.activity.masking = Math.max(0, state.activity.masking - 1)
-      const categories = masked?.categories ?? {}
-      state.activity.lastSpans = Number(masked?.spans) || 0
-      state.activity.lastCategories = categories
-      state.activity.lastPath = ['PERSON', 'ADDRESS', 'DATE'].some((key) => key in categories) ? 'opf' : 'rules'
-      state.activity.last = {
-        at: Date.now(),
-        ms: Date.now() - maskingStarted,
-        spans: state.activity.lastSpans,
-        categories,
-        opf: state.activity.lastPath === 'opf',
-      }
-    }
+    const masked = await state.engine.maskBody(protocol, Buffer.from(bodyText, 'utf8'), entry.sessionId, streamHint)
     state.counters.intercepted += 1
     state.counters.consecutiveErrors = 0
 
@@ -839,10 +817,6 @@ export function apply(ctx, config) {
         statsRefreshMs: config.statsRefreshMs,
         opfEnabled: config.opfEnabled,
         opf: { ...config.opf },
-      },
-      activity: {
-        masking: state.activity.masking > 0,
-        last: state.activity.last,
       },
       categories: ENTITY_CATEGORIES,
       actionOptions: ENTITY_ACTIONS,

@@ -52,7 +52,7 @@ or drop the matching release asset in — every release ships all five targets:
 
 Without it the plugin still starts, reports `installed: false`, and changes nothing.
 
-Neural detection (names, addresses, dates) additionally needs the isolated worker and a 1.6 GB model — the settings page downloads and verifies the model, and `scripts/build-addon.ps1 -WithOpfWorker` builds the worker on Windows. Without it the engine stays rules-only and says why.
+Neural detection (names, addresses, dates) additionally needs the isolated worker and a 1.6 GB model. Each release ships `maskd_opf-worker.<platform>.tar.gz`; extract it into the harness data dir so that `opf-worker` (and its GGML runtime) sit in `%DSH_HOME%/maskd/bin` next to each other, then enable the switch. The settings page downloads and verifies the model. Without either the engine stays rules-only and says why.
 
 ## Settings
 

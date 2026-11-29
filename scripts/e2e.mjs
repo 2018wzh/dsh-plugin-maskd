@@ -216,12 +216,6 @@ try {
     assert.ok(stats.stats.spansMasked >= 2, JSON.stringify(stats.stats))
     assert.equal(stats.stats.restoreErrors, 0)
   })
-  check('the composer dock can read the masking activity', () => {
-    assert.equal(stats.activity.masking, false)
-    assert.equal(typeof stats.activity.last, 'object')
-    assert.ok(stats.activity.last.spans >= 2, JSON.stringify(stats.activity.last))
-    assert.equal(typeof stats.activity.last.ms, 'number')
-  })
 
   // A request without a nonce must bypass the middleware untouched.
   const plain = await fetch(`${origin}/v1/chat/completions`, {
