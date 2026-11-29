@@ -194,8 +194,30 @@ try {
     assert.ok(!text.includes('__MASKD_'), text)
   })
 
+  const installRoute = host.routes.get('/dsh-maskd/install')
   const statsRoute = host.routes.get('/dsh-maskd/stats')
   check('stats route registered', () => assert.equal(typeof statsRoute?.handler, 'function'))
+  check('install route registered and validates its request', async () => {
+    assert.equal(typeof installRoute?.handler, 'function')
+    const call = (method, body) => new Promise((resolve) => {
+      const res = {
+        headersSent: false,
+        writeHead(status) { this.status = status; this.headersSent = true },
+        end(payload) { resolve({ status: this.status, body: payload === undefined ? '' : String(payload) }) },
+      }
+      installRoute.handler({
+        method,
+        headers: {},
+        socket: { remoteAddress: '127.0.0.1' },
+        on() {},
+        async *[Symbol.asyncIterator]() { if (body !== undefined) yield Buffer.from(body) },
+      }, res, undefined)
+    })
+    const wrongMethod = await call('GET')
+    assert.equal(wrongMethod.status, 405)
+    const badBody = await call('POST', JSON.stringify({ what: 'everything' }))
+    assert.equal(badBody.status, 400)
+  })
 
   const payload = await new Promise((resolve) => {
     const res = {

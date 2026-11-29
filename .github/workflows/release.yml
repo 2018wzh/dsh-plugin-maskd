@@ -22,7 +22,7 @@ permissions:
 env:
   # The addon is maskd's engine compiled as a native module: this is the only
   # place that pins which maskd build a plugin release ships.
-  MASKD_REF: ${{ inputs.maskd_ref || 'v0.5.1' }}
+  MASKD_REF: ${{ inputs.maskd_ref || 'v0.5.2' }}
 
 jobs:
   addon:
@@ -156,7 +156,7 @@ jobs:
         working-directory: maskd
         env:
           OPF_ARCH: ${{ matrix.arch }}
-        run: ./scripts/build-opf-worker.sh "$GITHUB_WORKSPACE/out"
+        run: bash ./scripts/build-opf-worker.sh "$GITHUB_WORKSPACE/out"
 
       - name: Build the worker (Windows)
         if: runner.os == 'Windows'

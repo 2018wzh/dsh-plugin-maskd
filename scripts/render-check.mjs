@@ -116,10 +116,11 @@ const snapshot = {
 }
 
 // Hook order in MaskdTab: refreshMs, data, error, busy, updating, opfBusy,
-// downloadBusy, form, dirty, saveState.
+// downloadBusy, installBusy, installNote, form, dirty, saveState.
 const renderPage = (overrides = {}) => {
   const { react } = makeReact()
-  const seed = [5000, snapshot, null, false, false, false, false, snapshot.settings, false, null, false]
+  // installBusy and installNote sit after downloadBusy.
+  const seed = [5000, snapshot, null, false, false, false, false, false, "", snapshot.settings, false, null, false]
   for (const [index, value] of Object.entries(overrides)) seed[Number(index)] = value
   const { components } = loadPlugin(react, seed)
   const Component = components.get('settings.section')
@@ -143,7 +144,7 @@ check('the simple view is the default and shows the three groups', () => {
 })
 
 check('the advanced view renders every group', () => {
-  const text = renderPage({ 10: true })
+  const text = renderPage({ 12: true })
   assert.match(text, /cfg\.title/)
   assert.match(text, /cfg\.groupDetect/)
   assert.match(text, /cfg\.groupActions/)
@@ -157,7 +158,7 @@ check('the advanced view renders every group', () => {
 })
 
 check('both views survive a missing snapshot', () => {
-  for (const seed of [{ 7: null }, { 7: null, 10: true }]) {
+  for (const seed of [{ 9: null }, { 9: null, 12: true }]) {
     const text = renderPage(seed)
     assert.match(text, /cfg\.loading/)
   }
@@ -165,12 +166,12 @@ check('both views survive a missing snapshot', () => {
 
 check('a saved notice is rendered, with ignored fields in advanced mode', () => {
   const notice = { ok: true, message: 'cfg.saved', rejected: ['opf.device'] }
-  assert.match(renderPage({ 9: notice }), /cfg\.saved/)
-  assert.match(renderPage({ 9: notice, 10: true }), /cfg\.rejected/)
+  assert.match(renderPage({ 11: notice }), /cfg\.saved/)
+  assert.match(renderPage({ 11: notice, 12: true }), /cfg\.rejected/)
 })
 
 check('a save error is rendered instead of a page failure', () => {
-  const text = renderPage({ 9: { ok: false, message: 'HTTP 400' } })
+  const text = renderPage({ 11: { ok: false, message: 'HTTP 400' } })
   assert.match(text, /HTTP 400/)
 })
 

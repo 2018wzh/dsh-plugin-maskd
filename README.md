@@ -34,7 +34,9 @@ Then add the bundle to `cordis.patch.yml`:
     providers: [ecnu]
 ```
 
-**Addon.** `native/maskd_napi.<platform>-<arch>.node` is a build artifact and is not in the repo:
+**Addon and worker, online.** Settings → Maskd → *Install native module* / *Install worker* fetches the matching asset from the latest release and puts it in place — no toolchain needed. The native module reloads immediately; the worker activates on the next switch flip.
+
+**Addon, local build.** `native/maskd_napi.<platform>-<arch>.node` is a build artifact and is not in the repo:
 
 ```bash
 ./scripts/build-addon.sh          # needs a maskd checkout: MASK_CHECKOUT=/path/to/maskd

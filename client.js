@@ -74,6 +74,13 @@ window.__ModuleLoader__.load({
         'opf.worker': 'Worker',
         'opf.workerReady': 'found',
         'opf.workerMissing': 'not found',
+        'opf.installAddon': 'Install native module',
+        'opf.installWorker': 'Install worker',
+        'opf.installHint': 'Downloaded from the latest GitHub release for this platform.',
+        'opf.installing': 'Installing…',
+        'opf.installAddonDone': 'Native module installed ({size}); it is live already.',
+        'opf.installWorkerDone': 'Worker installed ({size}). Enable the switch above to start the detector.',
+        'opf.installFailed': 'Install failed: {message}',
         'opf.tokens': 'Neural tokens',
         'opf.forwardTokens': 'Forwarded tokens',
         'opf.cacheHits': 'Window cache hits',
@@ -232,6 +239,13 @@ window.__ModuleLoader__.load({
         'opf.worker': 'Worker',
         'opf.workerReady': '已找到',
         'opf.workerMissing': '未找到',
+        'opf.installAddon': '在线安装原生模块',
+        'opf.installWorker': '在线安装 worker',
+        'opf.installHint': '从 GitHub Release 最新版下载当前平台的构建。',
+        'opf.installing': '安装中…',
+        'opf.installAddonDone': '原生模块已安装（{size}），已立即生效。',
+        'opf.installWorkerDone': 'worker 已安装（{size}）。打开上面的开关即可启动检测。',
+        'opf.installFailed': '安装失败：{message}',
         'opf.tokens': '神经检测 token',
         'opf.forwardTokens': '实际推理 token',
         'opf.cacheHits': '窗口缓存命中',
@@ -578,10 +592,37 @@ window.__ModuleLoader__.load({
     }
 
     /** Model provisioning routes, mirroring the Host half. */
+    const INSTALL_PATH = '/dsh-maskd/install'
     const MODEL_PREPARE_PATH = '/dsh-maskd/model/prepare'
     const MODEL_CANCEL_PATH = '/dsh-maskd/model/cancel'
 
-    /** Human-readable byte count. */
+    /** Install the native addon or the worker from the latest GitHub release. */
+    const installAsset = async (what) => {
+      setInstallBusy(true)
+      setInstallNote('')
+      try {
+        const response = await fetch(INSTALL_PATH, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ what }),
+        })
+        const payload = await response.json()
+        if (response.ok !== true || payload.ok !== true) {
+          throw new Error(payload.error ?? `HTTP ${response.status}`)
+        }
+        setInstallNote(t(
+          what === 'addon' ? 'opf.installAddonDone' : 'opf.installWorkerDone',
+          { size: formatBytes(payload.bytes) },
+        ))
+        await load()
+      } catch (error) {
+        setInstallNote(t('opf.installFailed', { message: String(error?.message ?? error) }))
+      } finally {
+        setInstallBusy(false)
+      }
+    }
+
+        /** Human-readable byte count. */
     function formatBytes(bytes) {
       const value = Number(bytes) || 0
       if (value >= 1024 ** 3) return `${(value / 1024 ** 3).toFixed(2)} GB`
@@ -621,6 +662,8 @@ window.__ModuleLoader__.load({
       const [updating, setUpdating] = useState(false)
       const [opfBusy, setOpfBusy] = useState(false)
       const [downloadBusy, setDownloadBusy] = useState(false)
+      const [installBusy, setInstallBusy] = useState(false)
+      const [installNote, setInstallNote] = useState('')
       // The configuration form is a draft: it starts from what the engine runs
       // with and only reaches the Host when the user saves it.
       const [form, setForm] = useState(null)
@@ -792,6 +835,22 @@ window.__ModuleLoader__.load({
         .map(([name, count]) => `${name} · ${count}`)[0] ?? t('detail.none')
       const providers = Array.isArray(data?.providers) ? data.providers : []
 
+      /** One-click install of both binaries from the latest GitHub release. */
+      const installRow = () => h('div', { style: styles.row },
+        h('button', {
+          type: 'button',
+          disabled: installBusy,
+          onClick: () => installAsset('addon'),
+          style: { ...styles.button, opacity: installBusy ? 0.55 : 1 },
+        }, installBusy ? t('opf.installing') : t('opf.installAddon')),
+        h('button', {
+          type: 'button',
+          disabled: installBusy,
+          onClick: () => installAsset('worker'),
+          style: { ...styles.button, opacity: installBusy ? 0.55 : 1 },
+        }, installBusy ? t('opf.installing') : t('opf.installWorker')),
+        h('span', { style: styles.hint }, installNote !== '' ? installNote : t('opf.installHint')))
+
       /** Neural-detector block: state, model provisioning, and worker paths. */
       const opfSection = () => {
         const opf = data?.opf ?? {}
@@ -842,6 +901,8 @@ window.__ModuleLoader__.load({
               opf.enabled === true
                 ? `${opf.device ?? 'auto'} · ${opf.workers?.normal ?? 0}+${opf.workers?.bulk ?? 0} ${t('opf.worker')}`
                 : t('opf.off'))),
+
+          installRow(),
 
           opfState === 'stale_addon'
             ? h('div', { style: styles.notice }, t('opf.stale'))

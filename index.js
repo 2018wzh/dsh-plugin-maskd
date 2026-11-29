@@ -17,10 +17,11 @@
  */
 
 import { createRequire } from 'node:module'
+import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readdirSync, statSync } from 'node:fs'
-import { cpus, homedir } from 'node:os'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { cpus, homedir, tmpdir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import z from '@deepseek-ai/schemastery'
@@ -89,6 +90,20 @@ function clampNumber(value, band) {
 /** Model provisioning routes. */
 const MODEL_PREPARE_PATH = '/dsh-maskd/model/prepare'
 const MODEL_CANCEL_PATH = '/dsh-maskd/model/cancel'
+const INSTALL_PATH = '/dsh-maskd/install'
+
+/** Where the page fetches binaries from: GitHub resolves `latest` to the newest tag. */
+const RELEASE_BASE = 'https://github.com/2018wzh/dsh-plugin-maskd/releases/latest/download'
+const PLATFORM_KEY = `${process.platform}-${process.arch}`
+const NATIVE_DIR = fileURLToPath(new URL('./native/', import.meta.url))
+
+/** Download a release asset to disk; the bodies are tens of megabytes at most. */
+async function fetchInto(url, target) {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`)
+  writeFileSync(target, Buffer.from(await response.arrayBuffer()))
+  return statSync(target).size
+}
 
 /** How long the settings tab may wait before a stuck worker is probed again. */
 const OPF_PROBE_INTERVAL_MS = 10_000
@@ -339,23 +354,40 @@ export function apply(ctx, config) {
     /** Background model download state. */
     download: undefined,
     downloadAbort: undefined,
+    /** Last online install (addon or worker), so the page can report it. */
+    install: undefined,
   }
   const dataDir = join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'maskd')
   const providers = new Set(config.providers ?? [])
   const paths = opfPathsOf(config, dataDir)
 
   // ---- engine -----------------------------------------------------------
-  const loaded = loadAddon()
-  state.addon = loaded.addon
-  state.addonPath = loaded.path ?? loaded.error
-  // Probe free exports, not prototype members: napi-rs installs class methods in a
-  // way that is not reliably reachable through `MaskdEngine.prototype`.
-  state.addonSupportsOpf = typeof loaded.addon?.inspectModel === 'function'
-    && typeof loaded.addon?.defaultInferenceJson === 'function'
-  if (loaded.addon === undefined) {
-    state.engineError = `addon unavailable: ${loaded.error}`
-    ctx.logger?.warn?.(`maskd: ${state.engineError}`)
-  } else {
+  /**
+   * Open the engine from whichever addon the loader finds, closing any previous
+   * one. Called at activation and again after an online install: Windows keeps a
+   * loaded `.node` mapped until the process exits, so the new file lands beside
+   * it and the loader prefers the newest one.
+   */
+  function openEngine() {
+    try {
+      state.engine?.close?.()
+    } catch {
+      // Already closed.
+    }
+    state.engine = undefined
+    state.engineReady = false
+    const loaded = loadAddon()
+    state.addon = loaded.addon
+    state.addonPath = loaded.path ?? loaded.error
+    // Probe free exports, not prototype members: napi-rs installs class methods in a
+    // way that is not reliably reachable through `MaskdEngine.prototype`.
+    state.addonSupportsOpf = typeof loaded.addon?.inspectModel === 'function'
+      && typeof loaded.addon?.defaultInferenceJson === 'function'
+    if (loaded.addon === undefined) {
+      state.engineError = `addon unavailable: ${loaded.error}`
+      ctx.logger?.warn?.(`maskd: ${state.engineError}`)
+      return false
+    }
     try {
       state.engine = loaded.addon.MaskdEngine.open({
         dataDir,
@@ -370,11 +402,16 @@ export function apply(ctx, config) {
           : {}),
       })
       state.engineReady = true
+      state.engineError = undefined
+      return true
     } catch (error) {
       state.engineError = error?.message ?? String(error)
       ctx.logger?.error?.(`maskd: engine failed to open: ${state.engineError}`)
+      return false
     }
   }
+
+  openEngine()
 
   // ---- neural detector ------------------------------------------------
   /** Read the addon's OPF status, tolerating an addon built before OPF support. */
@@ -1198,6 +1235,80 @@ export function apply(ctx, config) {
             .finally(() => {
               state.downloadAbort = undefined
             })
+        },
+      })
+
+      // Online installation: every release ships the addon and the worker for each
+      // supported platform, so the page can fetch them instead of asking for a
+      // local build.
+      register('install', {
+        kind: 'exact',
+        path: INSTALL_PATH,
+        handler: async (req, res, peer) => {
+          if (req.method !== 'POST') {
+            res.writeHead(405, { allow: 'POST' })
+            res.end()
+            return
+          }
+          const refusal = refusalOf(req, peer)
+          if (refusal !== undefined) {
+            sendJson(res, refusal, { ok: false, error: 'forbidden' })
+            return
+          }
+          const payload = await readJson(req, 4 * 1024)
+          const what = payload?.what
+          if (what !== 'addon' && what !== 'worker') {
+            sendJson(res, 400, { ok: false, error: "expected what: 'addon' or 'worker'" })
+            return
+          }
+          if (state.install?.active === true) {
+            sendJson(res, 409, { ok: false, error: 'an install is already running', install: state.install })
+            return
+          }
+          state.install = { active: true, what, startedAt: Date.now() }
+          try {
+            if (what === 'addon') {
+              const asset = `maskd_napi.${PLATFORM_KEY}.node`
+              mkdirSync(NATIVE_DIR, { recursive: true })
+              // A stamp keeps the running process from writing over a mapped module.
+              const target = join(NATIVE_DIR, `maskd_napi.${PLATFORM_KEY}.${Date.now()}.node`)
+              const bytes = await fetchInto(`${RELEASE_BASE}/${asset}`, target)
+              const reloaded = openEngine()
+              state.install = { active: false, ok: true, what, bytes, asset, reloaded, at: Date.now() }
+              ctx.logger?.info?.(`maskd: installed ${asset} (${bytes} bytes), reloaded=${reloaded}`)
+              sendJson(res, 200, state.install)
+              return
+            }
+            const asset = `maskd_opf-worker.${PLATFORM_KEY}.tar.gz`
+            const archive = join(tmpdir(), `maskd-worker-${Date.now()}.tar.gz`)
+            const bytes = await fetchInto(`${RELEASE_BASE}/${asset}`, archive)
+            const binDir = dirname(paths.workerBin)
+            mkdirSync(binDir, { recursive: true })
+            execFileSync('tar', ['-xzf', archive, '-C', binDir], { stdio: 'ignore' })
+            if (!existsSync(paths.workerBin)) {
+              throw new Error(`the archive did not contain ${basename(paths.workerBin)}`)
+            }
+            // A worker that appears after activation needs the detector configured again.
+            if (config.opfEnabled === true && state.addonSupportsOpf
+              && typeof state.engine?.configureInference === 'function') {
+              state.opfStatus = JSON.parse(
+                await state.engine.configureInference(inferenceJsonOf(config, dataDir)),
+              )
+            }
+            state.install = { active: false, ok: true, what, bytes, asset, at: Date.now() }
+            ctx.logger?.info?.(`maskd: installed ${asset} (${bytes} bytes)`)
+            sendJson(res, 200, state.install)
+          } catch (error) {
+            state.install = {
+              active: false,
+              ok: false,
+              what,
+              error: error?.message ?? String(error),
+              at: Date.now(),
+            }
+            ctx.logger?.warn?.(`maskd: install failed: ${state.install.error}`)
+            sendJson(res, 502, state.install)
+          }
         },
       })
 
