@@ -99,7 +99,7 @@ The page also reports what it did: protected requests, masked values, busiest ca
 
 ## What happens to one request
 
-1. **Intercept** — only the providers named in the configuration are touched (default `ecnu`); everything else passes through untouched.
+1. **Intercept** — only the providers named in the configuration are touched (default `deepseek-official`, the official DeepSeek route); everything else passes through untouched. The official adapter never fires the pi-ai header hook, so its endpoints are recognised by host (default `api.deepseek.com`), while custom routes match by name.
 2. **Mask** — detected values become `__MASKD_<TYPE>_<id>__`, and the originals are stored AES-256-GCM-encrypted in a local SQLite vault.
 3. **Restore** — aliases are replaced in the response, including across streamed chunk boundaries.
 

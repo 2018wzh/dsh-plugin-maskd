@@ -99,7 +99,7 @@ MACheckout=/path/to/maskd ./scripts/build-addon.sh   # Windows: .\scripts\build-
 
 ## 一次请求发生了什么
 
-1. **拦截** — 只处理配置里列出的 provider（默认 `ecnu`），其余请求原样放行。
+1. **拦截** — 只处理配置里列出的 provider（默认 `deepseek-official`，即官方 DeepSeek 路由），其余请求原样放行。官方适配器不走 pi-ai 的请求头钩子，所以按主机名（默认 `api.deepseek.com`）识别它的端点；自定义路由仍按名字匹配。
 2. **脱敏** — 命中的值替换为 `__MASKD_<TYPE>_<id>__`，原文以 AES-256-GCM 加密写入本机 SQLite 保管库。
 3. **还原** — 回复里的占位符换回原文，跨流式分块也能正确拼接。
 

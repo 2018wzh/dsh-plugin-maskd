@@ -119,7 +119,13 @@ export const Config = z.object({
   /** Master switch; `false` installs no interception at all. */
   enabled: z.boolean().default(false),
   /** Provider routes to protect, as named in the `llm-pi-ai` provider table. */
-  providers: z.array(z.string()).default(['ecnu']),
+  providers: z.array(z.string()).default(['deepseek-official']),
+  /**
+   * Hosts the official DeepSeek adapter calls. That route builds its request
+   * outside `llm-pi-ai`, so it never fires the header hook the nonce rides on;
+   * recognising the endpoint is what lets the same engine protect it.
+   */
+  officialHosts: z.array(z.string()).default(['api.deepseek.com']),
   /** Mask outbound request bodies. */
   maskRequests: z.boolean().default(true),
   /** Restore aliases in responses. */
@@ -522,6 +528,41 @@ export function apply(ctx, config) {
   }
 
   // ---- nonce bookkeeping ------------------------------------------------
+  // Compare hostnames, so a configured entry never has to carry a port.
+  const officialHosts = new Set(
+    (config.officialHosts ?? [])
+      .map((host) => String(host).trim().toLowerCase())
+      .filter((host) => host !== '')
+      .map((host) => host.replace(/:\d+$/, '')),
+  )
+
+  /** Session of the call in flight, so official traffic keeps per-session isolation. */
+  const currentSessionId = (fallback) => {
+    try {
+      const agent = ctx.get('agents')?.currentInitiator?.()
+      const id = agent?.session?.id ?? agent?.id
+      return id === undefined || id === null ? fallback : String(id)
+    } catch {
+      return fallback
+    }
+  }
+
+  /** Nonce entry for an official-provider call, or undefined when the host does not match. */
+  const officialEntryOf = (url) => {
+    if (officialHosts.size === 0) return undefined
+    let parsed
+    try {
+      parsed = new URL(url)
+    } catch {
+      return undefined
+    }
+    if (!officialHosts.has(parsed.hostname.toLowerCase())) return undefined
+    return {
+      sessionId: currentSessionId('deepseek-official'),
+      baseURL: `${parsed.protocol}//${parsed.host}`,
+    }
+  }
+
   const pruneNonces = () => {
     const now = Date.now()
     for (const [nonce, entry] of state.nonces) {
@@ -660,11 +701,15 @@ export function apply(ctx, config) {
     const method = (isRequest ? input.method : init?.method) ?? 'GET'
     const headers = new Headers(isRequest ? input.headers : init?.headers)
     const nonce = headers.get(TOKEN_HEADER)
-    if (nonce === null) return original.call(globalThis, input, init)
-
-    const entry = state.nonces.get(nonce)
-    state.nonces.delete(nonce)
-    headers.delete(TOKEN_HEADER)
+    let entry
+    if (nonce === null) {
+      entry = officialEntryOf(url)
+      if (entry === undefined) return original.call(globalThis, input, init)
+    } else {
+      entry = state.nonces.get(nonce)
+      state.nonces.delete(nonce)
+      headers.delete(TOKEN_HEADER)
+    }
 
     const passthrough = () => {
       if (isRequest) {
@@ -1076,6 +1121,7 @@ export function apply(ctx, config) {
           boolField('failOpen')
           boolField('opfEnabled')
           listField('providers')
+          listField('officialHosts')
           listField('allowlist')
           listField('dictionaryTerms')
           numberField('timeoutMs', CONFIG_LIMITS.timeoutMs)

@@ -31,7 +31,8 @@ configuration form:
 | Field | Meaning |
 |---|---|
 | `enabled` | Master switch. `false` installs no interception at all (default). |
-| `providers` | `llm-pi-ai` provider routes to protect, for example `ecnu`. |
+| `providers` | Provider routes to protect; defaults to `deepseek-official`, the official DeepSeek route. |
+| `officialHosts` | Hosts of the official DeepSeek adapter, which builds its requests outside `llm-pi-ai` and therefore carries no nonce. Defaults to `api.deepseek.com`. |
 | `maskRequests` / `restoreResponses` | One-way masking, or masking plus restoration. |
 | `detect.cn` / `.common` / `.secrets` / `.dict` | Rule families to run. |
 | `entityActions` | Per-category action: `pseudonymize`, `redact`, `hash`, `block`, or `allow`. |

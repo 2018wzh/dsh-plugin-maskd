@@ -103,7 +103,8 @@ const workerBin = process.env.MASKD_E2E_WORKER ?? join(dataHome, 'bin', process.
 const plugin = await import('../index.js')
 plugin.apply(host.ctx, {
   enabled: true,
-  providers: ['ecnu'],
+  providers: ['ecnu', 'deepseek-official'],
+  officialHosts: ['localhost'],
   maskRequests: true,
   restoreResponses: true,
   detect: { cn: true, common: true, secrets: true, dict: true },
@@ -149,7 +150,7 @@ try {
   check('nonce stamped for a protected provider', () => assert.match(token ?? '', /^[0-9a-f]{32}$/))
 
   const other = headersListener(
-    { provider: 'deepseek-official', model: 'x', sessionId: 's2', baseURL: origin },
+    { provider: 'unlisted-provider', model: 'x', sessionId: 's2', baseURL: origin },
     new Headers(),
     () => new Headers(),
   )
@@ -249,6 +250,23 @@ try {
   check('requests without a nonce pass through unchanged', () => {
     assert.equal(received.length, 2)
     assert.ok(received[1].body.includes(PHONE), 'second request must stay plaintext')
+  })
+
+  // The official DeepSeek adapter never fires the pi-ai header hook, so its calls
+  // are recognised by host instead: no nonce, still masked.
+  const beforeOfficial = received.length
+  const official = await fetch(`http://localhost:${new URL(origin).port}/v1/chat/completions`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: requestBody,
+  })
+  await official.text()
+  check('an official-route call without a nonce is masked too', () => {
+    assert.equal(official.status, 200)
+    assert.equal(received.length, beforeOfficial + 1, 'the upstream must receive the call')
+    const upstream = received[received.length - 1].body
+    assert.ok(!upstream.includes(PHONE), 'the phone number must not leave unmasked')
+    assert.match(upstream, /__MASKD_/)
   })
 
   // The settings tab's write path: POST the switch through the config route.

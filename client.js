@@ -139,7 +139,9 @@ window.__ModuleLoader__.load({
         'cfg.dictionaryHint': 'Useful for internal project names and hostnames.',
         'cfg.groupProviders': 'Protected providers',
         'cfg.providers': 'Provider names (one per line)',
-        'cfg.providersHint': 'Names from the provider table, e.g. `ecnu`. Empty means nothing is intercepted.',
+        'cfg.officialHosts': 'Official route hosts (one per line)',
+        'cfg.officialHostsHint': 'The official DeepSeek adapter does not fire the pi-ai header hook, so its endpoints are recognised by host instead.',
+        'cfg.providersHint': 'Provider names to protect, e.g. `deepseek-official` or a custom route like `ecnu`. Empty means nothing is intercepted.',
         'cfg.groupLimits': 'Budgets and fail-safe',
         'cfg.timeout': 'Detection budget',
         'cfg.timeoutHint': 'Scales with body size; a slow request falls back to the original body.',
@@ -304,7 +306,9 @@ window.__ModuleLoader__.load({
         'cfg.dictionaryHint': '适合内部项目名、主机名。',
         'cfg.groupProviders': '受保护的 provider',
         'cfg.providers': 'provider 名称（每行一个）',
-        'cfg.providersHint': 'provider 表里的名字，例如 `ecnu`；留空则不拦截任何流量。',
+        'cfg.officialHosts': '官方路由主机（每行一个）',
+        'cfg.officialHostsHint': '官方 DeepSeek 适配器不走 pi-ai 的请求头钩子，因此按主机名识别它的端点。',
+        'cfg.providersHint': '要保护的 provider 名，例如 `deepseek-official` 或自定义路由 `ecnu`；留空则不拦截任何流量。',
         'cfg.groupLimits': '预算与兜底',
         'cfg.timeout': '检测时间预算',
         'cfg.timeoutHint': '会随笔体大小放大；超时则按原文发送。',
@@ -1304,7 +1308,8 @@ window.__ModuleLoader__.load({
 
           h('div', { style: styles.group },
             h('h4', { style: styles.groupTitle }, t('cfg.groupProviders')),
-            linesField('providers', t('cfg.providers'), t('cfg.providersHint'))),
+            linesField('providers', t('cfg.providers'), t('cfg.providersHint')),
+            linesField('officialHosts', t('cfg.officialHosts'), t('cfg.officialHostsHint'))),
 
           opfGroup,
 
