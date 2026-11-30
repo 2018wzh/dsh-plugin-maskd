@@ -1,6 +1,6 @@
 # Maskd privacy guard
 
-中文使用说明见 [README.zh-CN.md](../README.zh-CN.md)。
+中文使用说明见 [README.md](../README.md)。
 
 Masks personal data and secrets inside model requests with [maskd](https://github.com/2018wzh/maskd)'s
 detection, reversible vault, and protocol splicing — running **in this process** through the

@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-plugin-maskd",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "type": "module",
   "description": "Mask PII and credentials in DeepSeek Harness model traffic with maskd's in-process engine, and show what was protected",
@@ -20,7 +20,7 @@
     "scripts",
     "icon.svg",
     "README.md",
-    "README.zh-CN.md",
+    "README.en.md",
     "LICENSE"
   ],
   "dsh": {
