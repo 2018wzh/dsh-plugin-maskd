@@ -1,91 +1,83 @@
-# dsh-plugin-maskd
+# Maskd privacy guard
 
-Privacy guard for [DeepSeek Harness](https://github.com/deepseek-ai): masks phones, IDs, keys, paths — and optionally names, addresses and dates via a local neural model — in model requests, then restores them in the reply. Comes from [maskd](https://github.com/2018wzh/maskd), the same engine that drives maskd's proxy.
+Masks sensitive values in DeepSeek Harness model requests — phone numbers, IDs, API keys, file paths, and optionally names, addresses and dates — then restores them in the reply. The engine is [maskd](https://github.com/2018wzh/maskd)'s, running in-process through a native addon; the settings live in **Settings → Maskd**.
 
-中文说明：[README.zh-CN.md](README.zh-CN.md) · 实现与验证细节：[docs/DETAIL.md](docs/DETAIL.md)
+中文说明：[README.zh-CN.md](README.zh-CN.md)
 
-## What it does
+## What happens to one request
 
-A model call passes through three steps:
+1. **Intercept** — only the providers named in the configuration are touched (default `ecnu`); every other call passes through untouched.
+2. **Mask** — detected values become `__MASKD_<TYPE>_<id>__` aliases, and the originals are stored AES-256-GCM-encrypted in a local SQLite vault. The body that leaves this machine contains no plaintext.
+3. **Restore** — aliases are replaced in the response, including across streamed chunk boundaries.
 
-1. **Intercept** — only provider routes named in the configuration (default `ecnu`) are touched; everything else goes through untouched.
-2. **Mask** — the in-process engine replaces detected entities with `__MASKD_<TYPE>_<id>__` aliases and stores the originals AES-256-GCM-encrypted in a local vault. The request that leaves this machine contains no plaintext.
-3. **Restore** — aliases are put back in the response, across streamed chunk boundaries.
-
-Any defect fails open (the request goes out unchanged, a counter increments), and five consecutive defects open a circuit breaker. Aliases are stable within a session and isolated between sessions.
+Aliases are stable inside one session and isolated between sessions. Any defect fails open: the request goes out unmasked, a counter increments, and five consecutive defects open a circuit breaker that switches interception off until the plugin reloads.
 
 ## Install
 
-Two pieces: this plugin, and the native addon it loads.
+The plugin is one piece; the native addon is the other. Both are installable from this page:
 
-**Plugin.** Install the checkout as a DeepSeek Harness bundle — through the plugin manager in Settings, or by adding it to a profile's `package.json` dependencies:
+- **Online** — in **Settings → Maskd → Advanced → neural detection**, press **Install native module** (or **Install worker**). The page fetches the matching asset from the latest release, writes it into place, and reloads the engine. No toolchain, no restart.
+- **Release assets** — every tag publishes `maskd_napi.<platform>-<arch>.node` and `maskd_opf-worker.<platform>.tar.gz` for Windows x64, Linux x64/arm64 and macOS arm64/Intel, plus `SHA256SUMS.txt`.
+- **From source** — `scripts/build-addon.sh` (or `.ps1`) compiles the addon from a [maskd](https://github.com/2018wzh/maskd) checkout and swaps it in.
 
-```json
-"@local/dsh-plugin-maskd": "link:D:/path/to/dsh-maskd"
-```
-
-Then add the bundle to `cordis.patch.yml`:
-
-```yaml
-- id: maskd
-  name: "@local/dsh-plugin-maskd"
-  config:
-    enabled: true
-    providers: [ecnu]
-```
-
-**Addon and worker, online.** Settings → Maskd → *Install native module* / *Install worker* fetches the matching asset from the latest release and puts it in place — no toolchain needed. The native module reloads immediately; the worker activates on the next switch flip.
-
-**Addon, local build.** `native/maskd_napi.<platform>-<arch>.node` is a build artifact and is not in the repo:
-
-```bash
-./scripts/build-addon.sh          # needs a maskd checkout: MASK_CHECKOUT=/path/to/maskd
-```
-
-or drop the matching release asset in — every release ships all five targets:
-
-| asset | platform |
-|---|---|
-| `maskd_napi.win32-x64.node` | Windows x64 |
-| `maskd_napi.linux-x64.node` | Linux x64 |
-| `maskd_napi.linux-arm64.node` | Linux arm64 |
-| `maskd_napi.darwin-arm64.node` | macOS arm64 |
-| `maskd_napi.darwin-x64.node` | macOS Intel |
-
-Without it the plugin still starts, reports `installed: false`, and changes nothing.
-
-Neural detection (names, addresses, dates) additionally needs the isolated worker and a 1.6 GB model. Each release ships `maskd_opf-worker.<platform>.tar.gz`; extract it into the harness data dir so that `opf-worker` (and its GGML runtime) sit in `%DSH_HOME%/maskd/bin` next to each other, then enable the switch. The settings page downloads and verifies the model. Without either the engine stays rules-only and says why.
+Without an addon the plugin still starts, reports `installed: false`, and changes nothing. Neural detection additionally needs the worker and a 1.6 GB model: the page downloads and sha256-verifies the model, and `maskd_opf-worker.*` unpacks into `%DSH_HOME%/maskd/bin` beside its GGML runtime.
 
 ## Settings
 
-**Settings → Maskd**, its own page beside General / Models / Plugins:
+**Settings → Maskd** has two views.
 
-- **Simple** (default): three plain switches — personal details, passwords and keys, files and network addresses — plus one switch for the AI model. Flips apply immediately.
-- **Advanced**: rule families, per-category action (`pseudonymize` / `redact` / `hash` / `block` / `allow`), allowlist and dictionary, budgets and fail-safe, protected providers, and the neural detector's tuning. Edits are a draft until Save.
+**Simple** (default) — three plain groups plus the model switch, each applied immediately:
 
-The page also shows counters: protected requests, masked values, busiest category, latency, and — with the model on — neural tokens, forwarded tokens, window-cache hits, worker restarts, and requests skipped for exceeding the scan budget.
+| Group | Covers |
+|---|---|
+| Personal details | names, phone numbers, emails, addresses, dates, ID numbers |
+| Passwords and keys | API keys, tokens, private keys, connection strings, account numbers |
+| Files and network | file paths, URLs, IP and MAC addresses |
+| AI model | the neural detector (names, addresses, dates that rules cannot express) |
+
+**Advanced** — rule families, per-category action (`pseudonymize` / `redact` / `hash` / `block` / `allow`), allowlist and dictionaries, limits (request bytes, scan tokens, latency budget), the fail-safe, protected providers, and the detector's tuning. Edits stay a draft until **Save**.
+
+The page also reports what it did: protected requests, masked values, busiest category, latency, and — with the model on — neural tokens, forwarded tokens, cache hits, worker restarts, and requests skipped for exceeding the scan budget.
+
+## What leaves this machine
+
+Only the masked body, and only for providers named in the configuration. Nothing is sent to maskd or anywhere else: the engine, the vault, the caches and the model all live under `%DSH_HOME%/maskd` (or `~/.dsh/maskd`). The model download is the one outbound request the plugin makes, and it only starts when you press **Download model**.
+
+Turning the plugin off removes the middleware entirely — no listener, no process, no header.
 
 ## Performance
 
-The neural detector is the only expensive part, and it is cached:
+The rules path is essentially free; the neural detector costs once per distinct content and is cached afterwards.
 
-| Body | First scan (cold) | Same body again |
-|---|---|---|
-| 20k tokens | ~15-20 s | 0.0 s |
-| 50k tokens | ~50-65 s | 0.0 s |
-| 128k tokens | ~2 min | 0.0 s |
+| Workload | Measured here |
+|---|---|
+| Rules only, 8 KB body | 2.0 ms p50 / 3.2 ms p95 |
+| Rules only, 800 KB body | 3.6 ms p50 / 4.9 ms p95 (repeat) |
+| Neural, 100k new tokens | ~109 s cold, 0.31 s warm (all windows cached) |
+| Neural throughput | 2.1–2.3k forward tokens/s on 12 threads |
+| Worker start (model cached) | 2.6 s, ~1.6 GB resident |
 
-Unchanged windows are never re-forwarded, so a continuing session pays only for the new tail. The scan budget (`opf.maxScanTokens`, default 131,072, counted with the model tokenizer) keeps a huge conversation from stalling; requests above it stay rules-only and are counted as skipped. `node scripts/scan-bench.mjs 64 200 900` reproduces the numbers on your machine.
+The scan budget (`opf.maxScanTokens`, default 131,072 tokens, counted with the model's tokenizer) keeps a long conversation from stalling: a request above it stays rules-only and is counted as skipped. `node scripts/scan-bench.mjs 64 200 900` reproduces the table.
+
+## Limits worth knowing
+
+- Neural detection is off by default, needs the worker plus the model, and only runs on Windows, Linux, macOS and WSL2 — platforms with shared memory and a control channel.
+- The model recognises English names well and Chinese names poorly; rule families never cover free-form names, so Chinese person names are not protected today.
+- The model loader takes a narrow-character path: a non-ASCII `%DSH_HOME%` breaks model loading.
+- Deleting `%DSH_HOME%/maskd` removes the vault, and old sessions can no longer restore their aliases. The plugin never prunes it.
+- The scan budget is a safety valve, not a target: on a very long session most requests will exceed it and skip the model by design.
 
 ## Development
 
 ```bash
-node scripts/render-check.mjs      # renders the settings page with a hook shim
-node scripts/model-check.mjs       # model provisioning against a local server
-node scripts/e2e.mjs               # host half end-to-end (needs the addon)
+node scripts/render-check.mjs     # renders the settings page with a React hook shim
+node scripts/model-check.mjs      # model provisioning against a local server
+node scripts/e2e.mjs              # host half end-to-end (needs the addon)
 ```
 
-`MASKD_ADDON_PATH` overrides the addon path; `MASKD_E2E_MODEL_DIR` / `MASKD_E2E_WORKER` unlock the real neural-detector branch in the e2e run.
+`MASKD_ADDON_PATH` overrides the addon, `MASKD_E2E_MODEL_DIR` / `MASKD_E2E_WORKER` unlock the real-detector branch of the e2e run.
+
+Releases are cut by tag: `.github/workflows/release.yml` builds the addon and the worker on five native runners against a pinned maskd ref (`MASKD_REF`), packs the plugin, refuses a tag that disagrees with `package.json`, and publishes everything with checksums. `.github/workflows/ci.yml` runs the checks above on every push.
 
 ## License
 

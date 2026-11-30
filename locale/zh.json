@@ -1,8 +1,7 @@
 {
   "meta": {
     "title": "Maskd 隐私守护",
-    "description": "用 maskd 的进程内引擎对模型请求里的手机号、证件号、API Key、文件路径做可逆脱敏，回复时还原，并展示保护了多少内容。",
-    "detail": "docs/DETAIL.md"
+    "description": "对模型请求里的手机号、证件号、API Key、文件路径做可逆脱敏，回复时还原，并展示保护了多少内容。类别开关在「设置 → Maskd」；可选的神经检测还能识别人名、地址、日期，但需要 worker 与同一页面下载的 1.6 GB 模型。无法完成脱敏的请求会原样发出。"
   },
   "tab": "Maskd",
   "title": "Maskd 隐私守护",

@@ -1,8 +1,7 @@
 {
   "meta": {
     "title": "Maskd privacy guard",
-    "description": "Masks phone numbers, IDs, API keys, and file paths in model requests with maskd's in-process engine, restores them in the reply, and shows what was protected.",
-    "detail": "docs/DETAIL.md"
+    "description": "Masks phone numbers, IDs, API keys and file paths in model requests, restores them in the reply, and reports what was protected. Categories are switched on in Settings → Maskd; optional neural detection also covers names, addresses and dates and needs the worker plus a 1.6 GB model downloaded from the same page. A request that cannot be masked is sent unchanged."
   },
   "tab": "Maskd",
   "title": "Maskd privacy guard",
